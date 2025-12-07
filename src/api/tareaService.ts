@@ -87,6 +87,15 @@ export const tareaService = {
     );
     return response.data;
   },
+
+  // Asignar un reponedor específico a una tarea (supervisor)
+  async asignarReponedor(tareaId: number, reponedorId: number): Promise<any> {
+    const response = await apiClient.getInstance().put(
+      `/tareas/${tareaId}/asignar-reponedor`,
+      { id_reponedor: reponedorId }
+    );
+    return response.data;
+  },
 };
 
 export const { 
@@ -102,5 +111,8 @@ export const {
   obtenerTareasDisponibles,
   autoAsignarTarea
 } = tareaService;
+
+// Exportar asignarReponedor por separado
+export const asignarReponedor = tareaService.asignarReponedor.bind(tareaService);
 
 export default tareaService;

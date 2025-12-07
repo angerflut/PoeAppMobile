@@ -100,11 +100,32 @@ export const SupervisorReponedoresScreen: React.FC = () => {
         ]
       );
     } catch (error: any) {
-      console.error('Error al crear reponedor:', error);
-      Alert.alert(
-        'Error',
-        error.response?.data?.detail || 'No se pudo crear el reponedor'
-      );
+      const statusCode = error.response?.status;
+      const errorDetail = error.response?.data?.detail;
+      
+      // Extraer mensaje según el formato
+      let errorMessage = 'No se pudo crear el reponedor';
+      if (typeof errorDetail === 'string') {
+        errorMessage = errorDetail;
+      } else if (errorDetail?.mensaje) {
+        errorMessage = errorDetail.sugerencia || errorDetail.mensaje;
+      }
+      
+      // Manejar errores de validación de negocio como avisos
+      // 402: Límite de plan excedido
+      if (statusCode === 402) {
+        Alert.alert('Límite de Plan Alcanzado', errorMessage, [
+          {
+            text: 'Entendido',
+            onPress: () => {
+              setModalVisible(false);
+            },
+          },
+        ]);
+      } else {
+        // Otros errores como error real
+        Alert.alert('Error', errorMessage);
+      }
     } finally {
       setCreatingReponedor(false);
     }

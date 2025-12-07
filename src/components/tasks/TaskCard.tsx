@@ -8,6 +8,7 @@ interface TaskCardProps {
   onStart?: (taskId: number) => Promise<void>;
   onComplete?: (taskId: number) => Promise<void>;
   onViewRoute?: (taskId: number) => void;
+  onAssign?: (taskId: number) => void;
 }
 
 const getStatusColor = (status: string): string => {
@@ -63,12 +64,24 @@ export const TaskCard: React.FC<TaskCardProps> = ({
   onStart,
   onComplete,
   onViewRoute,
+  onAssign,
 }) => {
   const statusColor = getStatusColor(task.estado);
   const [isExpanded, setIsExpanded] = useState(false);
 
   const toggleExpand = () => {
     setIsExpanded(!isExpanded);
+  };
+
+  const handleAssign = () => {
+    try {
+      if (onAssign && task.id_tarea) {
+        onAssign(task.id_tarea);
+      }
+    } catch (error) {
+      console.error('[TaskCard.handleAssign] Error:', error);
+      Alert.alert('Error', 'No se pudo iniciar la asignación');
+    }
   };
 
   const handleStart = async () => {
@@ -181,6 +194,21 @@ export const TaskCard: React.FC<TaskCardProps> = ({
         </View>
       </View>
 
+      {/* Información del reponedor */}
+      <View style={styles.reponedorContainer}>
+        <Ionicons 
+          name={task.reponedor ? "person" : "person-outline"} 
+          size={14} 
+          color={task.reponedor ? "#10b981" : "#f59e0b"} 
+        />
+        <Text style={[
+          styles.reponedorText,
+          !task.reponedor && styles.reponedorTextUnassigned
+        ]}>
+          {task.reponedor || 'Sin asignar'}
+        </Text>
+      </View>
+
       {/* Contenido expandible */}
       {isExpanded && (
         <>
@@ -216,6 +244,19 @@ export const TaskCard: React.FC<TaskCardProps> = ({
 
           {/* Botones de acción */}
           <View style={styles.actionsContainer}>
+            {!task.reponedor && onAssign && (
+              <TouchableOpacity
+                style={[styles.actionButton, styles.assignButton]}
+                onPress={(e) => {
+                  e.stopPropagation();
+                  handleAssign();
+                }}
+              >
+                <Ionicons name="person-add" size={16} color="#FFFFFF" />
+                <Text style={styles.actionButtonText}>Asignar</Text>
+              </TouchableOpacity>
+            )}
+
             {task.estado.toLowerCase() === 'pendiente' && onStart && (
               <TouchableOpacity
                 style={[styles.actionButton, styles.primaryButton]}
@@ -316,7 +357,7 @@ const styles = StyleSheet.create({
   summaryContainer: {
     flexDirection: 'row',
     gap: 16,
-    marginBottom: 0,
+    marginBottom: 8,
   },
   summaryItem: {
     flexDirection: 'row',
@@ -326,6 +367,23 @@ const styles = StyleSheet.create({
   summaryText: {
     fontSize: 13,
     color: '#666',
+  },
+  reponedorContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#f3f4f6',
+  },
+  reponedorText: {
+    fontSize: 13,
+    color: '#10b981',
+    fontWeight: '500',
+  },
+  reponedorTextUnassigned: {
+    color: '#f59e0b',
+    fontStyle: 'italic',
   },
   dateContainer: {
     flexDirection: 'row',
@@ -417,6 +475,9 @@ const styles = StyleSheet.create({
   },
   infoButton: {
     backgroundColor: '#3b82f6',
+  },
+  assignButton: {
+    backgroundColor: '#8b5cf6',
   },
   actionButtonText: {
     color: '#FFFFFF',

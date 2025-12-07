@@ -27,11 +27,11 @@ class ApiClient {
         if (this.token) {
           config.headers.Authorization = `Bearer ${this.token}`;
         }
-        console.log(`📡 Request: ${config.method?.toUpperCase()} ${config.url}`);
+        // console.log(`📡 Request: ${config.method?.toUpperCase()} ${config.url}`);
         return config;
       },
       (error) => {
-        console.error('❌ Request Error:', error);
+        // console.error('❌ Request Error:', error);
         return Promise.reject(error);
       }
     );
@@ -39,11 +39,15 @@ class ApiClient {
     // Interceptor para manejar respuestas y errores
     this.axiosInstance.interceptors.response.use(
       (response) => {
-        console.log(`✅ Response: ${response.config.url} - ${response.status}`);
+        // console.log(`✅ Response: ${response.config.url} - ${response.status}`);
         return response;
       },
       async (error: AxiosError) => {
-        console.error('❌ Response Error:', error.response?.status, error.message);
+        // Solo mostrar en consola errores que NO sean de validación de negocio
+        // 402: Límite de plan excedido, 404: No encontrado, 409: Conflicto, 422: Validación
+        if (![402, 404, 409, 422].includes(error.response?.status || 0)) {
+          console.error('❌ Response Error:', error.response?.status, error.message);
+        }
         
         // Si el token expiró (401), limpiar sesión
         if (error.response?.status === 401) {

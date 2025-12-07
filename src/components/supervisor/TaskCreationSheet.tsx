@@ -10,6 +10,7 @@ import {
   Alert,
   ActivityIndicator,
   FlatList,
+  LogBox,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Picker } from '@react-native-picker/picker';
@@ -17,9 +18,15 @@ import { tareaService } from '../../api';
 import { obtenerReponedoresAsignados } from '../../api/supervisorService';
 import type { PuntoReposicion } from '../../types';
 
+// Suprimir warnings de errores HTTP 409 en la consola
+LogBox.ignoreLogs([
+  'Error al crear tarea: AxiosError: Request failed with status code 409',
+]);
+
 interface TaskCreationSheetProps {
   visible: boolean;
   onClose: () => void;
+  onForceClose: () => void; // Cerrar sin confirmación (para errores de validación)
   selectedPoints: SelectedPoint[];
   onTaskCreated: () => void;
   onUpdateQuantity: (pointId: number, quantity: number) => void;
@@ -42,6 +49,7 @@ interface Reponedor {
 export const TaskCreationSheet: React.FC<TaskCreationSheetProps> = ({
   visible,
   onClose,
+  onForceClose,
   selectedPoints,
   onTaskCreated,
   onUpdateQuantity,
@@ -197,11 +205,30 @@ export const TaskCreationSheet: React.FC<TaskCreationSheetProps> = ({
         ]
       );
     } catch (error: any) {
-      console.error('Error al crear tarea:', error);
-      Alert.alert(
-        'Error',
-        error.response?.data?.detail || 'No se pudo crear la tarea'
-      );
+      // Si es un error 409 (conflicto por límite de tareas), mostrar solo como aviso
+      if (error.response?.status === 409) {
+        // No mostrar en consola para evitar LogBox
+        Alert.alert(
+          'Aviso',
+          error.response?.data?.detail || 'No se puede crear la tarea en este momento',
+          [
+            {
+              text: 'Entendido',
+              onPress: () => {
+                // Cerrar sin confirmación porque la tarea no se creó
+                onForceClose();
+              },
+            },
+          ]
+        );
+      } else {
+        // Para otros errores, mostrar en consola y como error
+        console.error('Error al crear tarea:', error);
+        Alert.alert(
+          'Error',
+          error.response?.data?.detail || 'No se pudo crear la tarea'
+        );
+      }
     } finally {
       setLoading(false);
     }

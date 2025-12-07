@@ -86,6 +86,12 @@ export const SupervisorCreateTaskScreen: React.FC = () => {
     );
   };
 
+  // Cerrar sin confirmación (usado cuando hay errores de validación del backend)
+  const handleForceClose = () => {
+    setSheetVisible(false);
+    navigation.goBack();
+  };
+
   const handleUpdateQuantity = (puntoId: number, cantidad: number) => {
     setSelectedPoints((prev) =>
       prev.map((sp) =>
@@ -159,6 +165,7 @@ export const SupervisorCreateTaskScreen: React.FC = () => {
       <TaskCreationSheet
         visible={sheetVisible}
         onClose={handleClose}
+        onForceClose={handleForceClose}
         selectedPoints={selectedPoints}
         onTaskCreated={handleTaskCreated}
         onUpdateQuantity={handleUpdateQuantity}

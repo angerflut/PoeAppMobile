@@ -15,8 +15,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { TaskCard } from '../../components/tasks';
-import { obtenerTareas, crearTarea } from '../../api/tareaService';
+import { obtenerTareas, crearTarea, asignarReponedor } from '../../api/tareaService';
+import { obtenerReponedoresAsignados } from '../../api/supervisorService';
 import type { Tarea } from '../../types';
+import { Picker } from '@react-native-picker/picker';
 
 interface TaskMetricsData {
   total: number;
@@ -43,6 +45,11 @@ export const SupervisorTasksScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [modalVisible, setModalVisible] = useState(false);
   const [selectedFilter, setSelectedFilter] = useState<string>('todas');
+  const [assignModalVisible, setAssignModalVisible] = useState(false);
+  const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
+  const [reponedores, setReponedores] = useState<any[]>([]);
+  const [selectedReponedor, setSelectedReponedor] = useState<string>('');
+  const [assignLoading, setAssignLoading] = useState(false);
 
   const loadTasks = useCallback(async () => {
     try {
@@ -100,14 +107,117 @@ export const SupervisorTasksScreen: React.FC = () => {
     setModalVisible(true);
   }, []);
 
-  const handleTaskAction = useCallback((taskId: number, action: string) => {
-    Alert.alert('Acción', `${action} tarea #${taskId}`);
-    // TODO: Implementar acciones (asignar, reasignar, cancelar)
+  const handleAssignTask = useCallback(async (taskId: number) => {
+    try {
+      setSelectedTaskId(taskId);
+      
+      // Cargar reponedores primero
+      try {
+        const reponedoresData = await obtenerReponedoresAsignados();
+        setReponedores(reponedoresData);
+        
+        if (reponedoresData.length === 0) {
+          Alert.alert(
+            'Sin Reponedores',
+            'No hay reponedores disponibles para asignar. Primero debes crear reponedores.',
+            [{ text: 'OK' }]
+          );
+          return;
+        }
+        
+        // Abrir modal solo si hay reponedores
+        setAssignModalVisible(true);
+      } catch (error: any) {
+        Alert.alert(
+          'Error',
+          'No se pudieron cargar los reponedores. Inténtalo de nuevo.',
+          [{ text: 'OK' }]
+        );
+      }
+    } catch (error) {
+      Alert.alert('Error', 'Ocurrió un error inesperado');
+    }
   }, []);
 
+  const handleConfirmAssign = useCallback(async () => {
+    if (!selectedTaskId || !selectedReponedor) {
+      Alert.alert('Error', 'Debes seleccionar un reponedor');
+      return;
+    }
+
+    try {
+      setAssignLoading(true);
+      
+      const reponedorIdNum = parseInt(selectedReponedor);
+      if (isNaN(reponedorIdNum)) {
+        throw new Error('ID de reponedor inválido');
+      }
+
+      await asignarReponedor(selectedTaskId, reponedorIdNum);
+      
+      Alert.alert('Éxito', 'Reponedor asignado correctamente', [
+        {
+          text: 'OK',
+          onPress: () => {
+            setAssignModalVisible(false);
+            setSelectedReponedor('');
+            setSelectedTaskId(null);
+            // Recargar tareas
+            loadTasks();
+          },
+        },
+      ]);
+    } catch (error: any) {
+      const statusCode = error?.response?.status;
+      const errorDetail = error?.response?.data?.detail;
+      
+      // Extraer mensaje según el formato
+      let errorMessage = 'No se pudo asignar el reponedor';
+      if (typeof errorDetail === 'string') {
+        errorMessage = errorDetail;
+      } else if (errorDetail?.mensaje) {
+        errorMessage = errorDetail.sugerencia || errorDetail.mensaje;
+      } else if (error?.message) {
+        errorMessage = error.message;
+      }
+      
+      // Manejar errores de validación de negocio como avisos
+      // 402: Límite de plan, 404: No encontrado, 409: Conflicto, 422: Validación
+      if ([402, 404, 409, 422].includes(statusCode)) {
+        Alert.alert('Aviso', errorMessage, [
+          {
+            text: 'Entendido',
+            onPress: () => {
+              setAssignModalVisible(false);
+              setSelectedReponedor('');
+              setSelectedTaskId(null);
+            },
+          },
+        ]);
+      } else {
+        // Otros errores como error real
+        Alert.alert('Error', errorMessage, [
+          {
+            text: 'OK',
+            onPress: () => {
+              setAssignModalVisible(false);
+              setSelectedReponedor('');
+              setSelectedTaskId(null);
+            },
+          },
+        ]);
+      }
+    } finally {
+      setAssignLoading(false);
+    }
+  }, [selectedTaskId, selectedReponedor, loadTasks]);
+
   const renderTaskItem = useCallback(({ item }: { item: Tarea }) => (
-    <TaskCard task={item} />
-  ), []);
+    <TaskCard 
+      task={item} 
+      onAssign={handleAssignTask}
+    />
+  ), [handleAssignTask]);
 
   const ListHeaderComponent = useCallback(() => (
     <>
@@ -284,6 +394,68 @@ export const SupervisorTasksScreen: React.FC = () => {
         initialNumToRender={10}
         windowSize={10}
       />
+
+      {/* Modal para asignar reponedor */}
+      <Modal
+        animationType="slide"
+        transparent={true}
+        visible={assignModalVisible}
+        onRequestClose={() => setAssignModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Asignar Reponedor</Text>
+              <TouchableOpacity onPress={() => setAssignModalVisible(false)}>
+                <Ionicons name="close" size={24} color="#666" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.modalBody}>
+              <Text style={styles.inputLabel}>Selecciona un reponedor:</Text>
+              <View style={styles.pickerContainer}>
+                <Picker
+                  selectedValue={selectedReponedor}
+                  onValueChange={(itemValue) => setSelectedReponedor(itemValue)}
+                  style={styles.picker}
+                >
+                  <Picker.Item label="Seleccionar reponedor..." value="" />
+                  {reponedores.map((rep) => (
+                    <Picker.Item
+                      key={rep.id_usuario}
+                      label={rep.nombre}
+                      value={rep.id_usuario.toString()}
+                    />
+                  ))}
+                </Picker>
+              </View>
+            </View>
+
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={[styles.modalButton, styles.cancelButton]}
+                onPress={() => {
+                  setAssignModalVisible(false);
+                  setSelectedReponedor('');
+                }}
+              >
+                <Text style={styles.cancelButtonText}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalButton, styles.confirmButton]}
+                onPress={handleConfirmAssign}
+                disabled={assignLoading || !selectedReponedor}
+              >
+                {assignLoading ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Text style={styles.confirmButtonText}>Asignar</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       {/* Modal para crear tarea */}
       <Modal
@@ -481,12 +653,51 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   modalButton: {
-    backgroundColor: '#3b82f6',
+    flex: 1,
     borderRadius: 8,
     paddingVertical: 12,
     alignItems: 'center',
   },
   modalButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  modalBody: {
+    marginBottom: 24,
+  },
+  inputLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#374151',
+    marginBottom: 8,
+  },
+  pickerContainer: {
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 8,
+    backgroundColor: '#f9fafb',
+    overflow: 'hidden',
+  },
+  picker: {
+    height: 50,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  cancelButton: {
+    backgroundColor: '#e5e7eb',
+  },
+  cancelButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#374151',
+  },
+  confirmButton: {
+    backgroundColor: '#3b82f6',
+  },
+  confirmButtonText: {
     fontSize: 16,
     fontWeight: '600',
     color: '#FFFFFF',
